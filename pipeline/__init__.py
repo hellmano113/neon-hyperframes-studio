@@ -1,0 +1,50 @@
+"""Colab audio factory pipeline for Neon HyperFrames Studio."""
+
+from pipeline.models import (
+    DEFAULT_CUE_LEAD_MS,
+    SAMPLE_RATE,
+    AlignedWord,
+    CuePoint,
+    FlatWord,
+    SceneVisual,
+    Storyboard,
+    StoryboardCue,
+    StoryboardMeta,
+    StoryboardScene,
+    Timeline,
+    TimelineMeta,
+    TimelineScene,
+    VoiceConfig,
+    load_storyboard,
+    parse_storyboard,
+    save_timeline,
+    timeline_to_dict,
+    validate_storyboard_dict,
+    validate_timeline_dict,
+)
+
+__version__ = "0.1.0"
+
+__all__ = [
+    "AlignedWord",
+    "CuePoint",
+    "DEFAULT_CUE_LEAD_MS",
+    "FlatWord",
+    "SAMPLE_RATE",
+    "SceneVisual",
+    "Storyboard",
+    "StoryboardCue",
+    "StoryboardMeta",
+    "StoryboardScene",
+    "Timeline",
+    "TimelineMeta",
+    "TimelineScene",
+    "VoiceConfig",
+    "__version__",
+    "load_storyboard",
+    "parse_storyboard",
+    "save_timeline",
+    "timeline_to_dict",
+    "validate_storyboard_dict",
+    "validate_timeline_dict",
+]

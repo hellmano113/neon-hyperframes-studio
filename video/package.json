@@ -1,0 +1,19 @@
+{
+  "name": "neon-hyperframes-video",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Neon HyperFrames 1080x1920 deterministic motion-graphics video composition",
+  "type": "module",
+  "scripts": {
+    "sync": "node scripts/sync-bundle.mjs demo-01",
+    "preview": "npx hyperframes preview",
+    "lint": "npx hyperframes lint",
+    "check": "node --check scripts/sync-bundle.mjs && node --check src/composition.js",
+    "snapshot": "npx hyperframes snapshot --at 0,2,5,8,12",
+    "render": "npx hyperframes render -o out/render.mp4"
+  },
+  "dependencies": {
+    "gsap": "^3.12.7",
+    "hyperframes": "^0.1.0"
+  }
+}

@@ -1,0 +1,281 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neon-hyperframes-studio.local/contracts/timeline.schema.json",
+  "title": "Timeline Contract",
+  "description": "Output alignment bundle contract (runs/<job>/bundle/timeline.json) produced by Colab audio factory or mock generator and consumed by HyperFrames.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["job_id", "meta", "scenes", "words", "cue_points"],
+  "properties": {
+    "job_id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[a-zA-Z0-9_-]+$"
+    },
+    "meta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "language",
+        "width",
+        "height",
+        "fps",
+        "sample_rate",
+        "total_duration",
+        "total_frames",
+        "audio_file",
+        "aligner_engine"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "language": {
+          "type": "string",
+          "minLength": 2
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "fps": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sample_rate": {
+          "type": "integer",
+          "const": 48000
+        },
+        "total_duration": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "total_frames": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "audio_file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "aligner_engine": {
+          "type": "string",
+          "enum": ["stable-ts+faster-whisper", "mock"]
+        }
+      }
+    },
+    "scenes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/scene"
+      }
+    },
+    "words": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/flat_word"
+      }
+    },
+    "cue_points": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/cue_point"
+      }
+    }
+  },
+  "$defs": {
+    "visual": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["template", "headline", "subheadline", "accent_color"],
+      "properties": {
+        "template": {
+          "type": "string",
+          "enum": ["hook", "stat_card", "feature_list", "cta"]
+        },
+        "headline": {
+          "type": "string"
+        },
+        "subheadline": {
+          "type": "string"
+        },
+        "accent_color": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "scene_word": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["word", "start", "end"],
+      "properties": {
+        "word": {
+          "type": "string",
+          "minLength": 1
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "type": "number",
+          "minimum": 0
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "flat_word": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scene_id", "word", "start", "end"],
+      "properties": {
+        "scene_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "word": {
+          "type": "string",
+          "minLength": 1
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "type": "number",
+          "minimum": 0
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "scene": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "text", "audio_file", "start", "end", "duration", "visual", "words"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "audio_file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "type": "number",
+          "minimum": 0
+        },
+        "duration": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "visual": {
+          "$ref": "#/$defs/visual"
+        },
+        "words": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/scene_word"
+          }
+        }
+      }
+    },
+    "cue_point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "scene_id",
+        "match_text",
+        "word_start",
+        "word_end",
+        "lead_ms",
+        "trigger_time",
+        "trigger_frame",
+        "action",
+        "target",
+        "matched"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "scene_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "match_text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "word_start": {
+          "type": ["number", "null"],
+          "minimum": 0
+        },
+        "word_end": {
+          "type": ["number", "null"],
+          "minimum": 0
+        },
+        "lead_ms": {
+          "type": "integer"
+        },
+        "trigger_time": {
+          "type": ["number", "null"],
+          "minimum": 0
+        },
+        "trigger_frame": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "pop_headline",
+            "highlight_stat",
+            "reveal_item",
+            "pulse_glow",
+            "shake_emphasis"
+          ]
+        },
+        "target": {
+          "type": "string",
+          "pattern": "^(headline|subheadline|badge|stage|item-[0-9]+)$"
+        },
+        "matched": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neon-hyperframes-studio.local/contracts/storyboard.schema.json",
+  "title": "Storyboard Contract",
+  "description": "Input storyboard contract (runs/<job>/storyboard.json) for VoxCPM2 TTS synthesis, stable-ts+faster-whisper forced alignment, and HyperFrames motion graphics.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["job_id", "meta", "voice", "scenes"],
+  "properties": {
+    "job_id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[a-zA-Z0-9_-]+$"
+    },
+    "meta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "language", "width", "height", "fps", "cue_lead_ms"],
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "language": {
+          "type": "string",
+          "minLength": 2
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "fps": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "cue_lead_ms": {
+          "type": "integer"
+        }
+      }
+    },
+    "voice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "prompt", "ref_audio", "ref_text"],
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["voice_design", "voice_clone"]
+        },
+        "prompt": {
+          "type": ["string", "null"]
+        },
+        "ref_audio": {
+          "type": ["string", "null"]
+        },
+        "ref_text": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "scenes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/scene"
+      }
+    }
+  },
+  "$defs": {
+    "visual": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["template", "headline", "subheadline", "accent_color"],
+      "properties": {
+        "template": {
+          "type": "string",
+          "enum": ["hook", "stat_card", "feature_list", "cta"]
+        },
+        "headline": {
+          "type": "string"
+        },
+        "subheadline": {
+          "type": "string"
+        },
+        "accent_color": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "cue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "match_text", "occurrence", "action", "target", "lead_ms"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "match_text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "occurrence": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "pop_headline",
+            "highlight_stat",
+            "reveal_item",
+            "pulse_glow",
+            "shake_emphasis"
+          ]
+        },
+        "target": {
+          "type": "string",
+          "pattern": "^(headline|subheadline|badge|stage|item-[0-9]+)$"
+        },
+        "lead_ms": {
+          "type": "integer"
+        }
+      }
+    },
+    "scene": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "text", "pause_after_ms", "visual", "cues"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pause_after_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "visual": {
+          "$ref": "#/$defs/visual"
+        },
+        "cues": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/cue"
+          }
+        }
+      }
+    }
+  }
+}

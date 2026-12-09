@@ -1,0 +1,160 @@
+{
+  "job_id": "demo-01",
+  "meta": {
+    "title": "Neon HyperFrames × VoxCPM2 音画对齐 Demo",
+    "language": "zh",
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "cue_lead_ms": -60
+  },
+  "voice": {
+    "mode": "voice_design",
+    "prompt": "沉稳自信、富有科技感与节奏感的中文男声旁白，咬字清晰，语速明快，中英文混读自然流畅，适合竖屏科技产品短视频解说。",
+    "ref_audio": null,
+    "ref_text": null
+  },
+  "scenes": [
+    {
+      "id": "scene_01",
+      "text": "Neon Studio 把 VoxCPM2 配音和 HyperFrames 动效精准锁帧。",
+      "pause_after_ms": 250,
+      "visual": {
+        "template": "hook",
+        "headline": "Neon HyperFrames",
+        "subheadline": "48kHz 音画毫秒级对齐引擎",
+        "accent_color": "#00F5FF",
+        "items": [
+          "VoxCPM2 Voice Design",
+          "stable-ts + faster-whisper"
+        ]
+      },
+      "cues": [
+        {
+          "id": "cue_01",
+          "match_text": "Neon Studio",
+          "occurrence": 1,
+          "action": "pop_headline",
+          "target": "headline",
+          "lead_ms": -60
+        },
+        {
+          "id": "cue_02",
+          "match_text": "精准锁帧",
+          "occurrence": 1,
+          "action": "pulse_glow",
+          "target": "stage",
+          "lead_ms": -60
+        }
+      ]
+    },
+    {
+      "id": "scene_02",
+      "text": "在 Colab T4 15GB 显存先合成再做 forced alignment，稳不爆显存。",
+      "pause_after_ms": 250,
+      "visual": {
+        "template": "stat_card",
+        "headline": "-60ms",
+        "subheadline": "提前触发 · Colab T4 15GB 安全运行",
+        "accent_color": "#FF2E93",
+        "items": [
+          "Stage A: VoxCPM2 48kHz + empty_cache()",
+          "Stage B: stable-ts float16 forced alignment"
+        ]
+      },
+      "cues": [
+        {
+          "id": "cue_03",
+          "match_text": "15GB",
+          "occurrence": 1,
+          "action": "highlight_stat",
+          "target": "headline",
+          "lead_ms": -60
+        },
+        {
+          "id": "cue_04",
+          "match_text": "forced alignment",
+          "occurrence": 1,
+          "action": "shake_emphasis",
+          "target": "subheadline",
+          "lead_ms": -60
+        }
+      ]
+    },
+    {
+      "id": "scene_03",
+      "text": "本地同步 timeline 与音频，即可预览、截图并渲染成片。",
+      "pause_after_ms": 250,
+      "visual": {
+        "template": "feature_list",
+        "headline": "三步直出 1080×1920",
+        "subheadline": "Colab 产线 × 本地 HyperFrames",
+        "accent_color": "#7C3AED",
+        "items": [
+          "01 · 同步 timeline.json 与 48kHz WAV",
+          "02 · 卡拉OK逐词字幕 + 提前60ms动效",
+          "03 · HyperFrames 一键渲染 MP4"
+        ]
+      },
+      "cues": [
+        {
+          "id": "cue_05",
+          "match_text": "timeline",
+          "occurrence": 1,
+          "action": "reveal_item",
+          "target": "item-0",
+          "lead_ms": -60
+        },
+        {
+          "id": "cue_06",
+          "match_text": "预览",
+          "occurrence": 1,
+          "action": "reveal_item",
+          "target": "item-1",
+          "lead_ms": -60
+        },
+        {
+          "id": "cue_07",
+          "match_text": "渲染成片",
+          "occurrence": 1,
+          "action": "reveal_item",
+          "target": "item-2",
+          "lead_ms": -60
+        }
+      ]
+    },
+    {
+      "id": "scene_04",
+      "text": "现在就用 sync-bundle 载入 Demo，开启霓虹音画工作流。",
+      "pause_after_ms": 300,
+      "visual": {
+        "template": "cta",
+        "headline": "立即运行 Demo",
+        "subheadline": "node video/scripts/sync-bundle.mjs demo-01",
+        "accent_color": "#00FFA3",
+        "items": [
+          "1080×1920 · 30fps",
+          "VoxCPM2 + HyperFrames"
+        ]
+      },
+      "cues": [
+        {
+          "id": "cue_08",
+          "match_text": "sync-bundle",
+          "occurrence": 1,
+          "action": "pop_headline",
+          "target": "headline",
+          "lead_ms": -60
+        },
+        {
+          "id": "cue_09",
+          "match_text": "霓虹音画工作流",
+          "occurrence": 1,
+          "action": "pulse_glow",
+          "target": "badge",
+          "lead_ms": -60
+        }
+      ]
+    }
+  ]
+}
