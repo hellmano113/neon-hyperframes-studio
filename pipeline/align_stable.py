@@ -4,11 +4,63 @@ from __future__ import annotations
 
 import gc
 import re
+import wave
 from pathlib import Path
-from typing import Any, List, Optional, Tuple
+from typing import Any, List, Optional, Tuple, Union
 
 from pipeline.models import AlignedWord
 from pipeline.tts_voxcpm2 import get_wav_duration
+
+WHISPER_SAMPLE_RATE = 16000
+
+
+def load_audio_16k_float32(audio_path: Path) -> Union[Any, str]:
+    """Decode WAV to a contiguous 16kHz float32 mono NumPy array, bypassing PyAV.
+
+    Falls back to returning str(audio_path) if NumPy is unavailable in the environment.
+    """
+    try:
+        import numpy as np  # type: ignore
+    except ImportError:
+        return str(audio_path)
+
+    data = None
+    sr = 0
+
+    try:
+        import soundfile as sf  # type: ignore
+
+        data, sr = sf.read(str(audio_path), dtype="float32", always_2d=False)
+    except Exception:
+        with wave.open(str(audio_path), "rb") as wf:
+            sr = wf.getframerate()
+            n_channels = wf.getnchannels()
+            sampwidth = wf.getsampwidth()
+            raw = wf.readframes(wf.getnframes())
+        if sampwidth == 2:
+            pcm = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+        elif sampwidth == 4:
+            pcm = np.frombuffer(raw, dtype=np.int32).astype(np.float32) / 2147483648.0
+        else:
+            raise ValueError(f"Unsupported WAV sample width {sampwidth} in {audio_path}")
+        if n_channels > 1:
+            pcm = pcm.reshape(-1, n_channels)
+        data = pcm
+
+    arr = np.asarray(data, dtype=np.float32)
+    if arr.ndim > 1:
+        arr = arr.mean(axis=1)
+
+    if arr.size == 0:
+        return np.zeros(0, dtype=np.float32)
+
+    if sr > 0 and sr != WHISPER_SAMPLE_RATE:
+        target_len = max(1, int(round(arr.shape[0] * (WHISPER_SAMPLE_RATE / float(sr)))))
+        x_old = np.linspace(0.0, 1.0, num=arr.shape[0], endpoint=False)
+        x_new = np.linspace(0.0, 1.0, num=target_len, endpoint=False)
+        arr = np.interp(x_new, x_old, arr).astype(np.float32)
+
+    return np.ascontiguousarray(arr, dtype=np.float32)
 
 _TOKEN_RE = re.compile(
     r"[A-Za-z0-9]+(?:['’._%+-][A-Za-z0-9]+)*%?|[\u4e00-\u9fff\u3400-\u4dbf]"
@@ -221,12 +273,22 @@ class StableWhisperAligner:
             return _mock_align_text(scene_text, duration)
 
         self.load()
+        audio_input = load_audio_16k_float32(audio_path)
         raw_words: List[Tuple[str, float, float, Optional[float]]] = []
 
         try:
-            align_res = self._model.align(str(audio_path), scene_text, language=language)
+            try:
+                align_res = self._model.align(
+                    audio_input,
+                    scene_text,
+                    language=language,
+                    input_sr=WHISPER_SAMPLE_RATE,
+                )
+            except TypeError:
+                align_res = self._model.align(audio_input, scene_text, language=language)
             raw_words = _extract_raw_words(align_res)
-        except Exception:
+        except Exception as exc:
+            print(f"[align_stable] align() warning for {audio_path.name}: {exc}")
             raw_words = []
 
         normalized = normalize_word_timings(raw_words, max_duration=duration)
@@ -236,12 +298,20 @@ class StableWhisperAligner:
         # Fallback to full transcription with word timestamps when align yields no words
         try:
             trans_res = self._model.transcribe(
-                str(audio_path),
+                audio_input,
                 language=language,
                 word_timestamps=True,
+                input_sr=WHISPER_SAMPLE_RATE,
             )
         except TypeError:
-            trans_res = self._model.transcribe(str(audio_path), language=language)
+            try:
+                trans_res = self._model.transcribe(
+                    audio_input,
+                    language=language,
+                    word_timestamps=True,
+                )
+            except TypeError:
+                trans_res = self._model.transcribe(audio_input, language=language)
 
         raw_words = _extract_raw_words(trans_res)
         return normalize_word_timings(raw_words, max_duration=duration)

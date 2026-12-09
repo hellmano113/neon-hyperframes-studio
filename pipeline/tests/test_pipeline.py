@@ -11,7 +11,12 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-from pipeline.align_stable import StableWhisperAligner, normalize_word_timings
+from pipeline.align_stable import (
+    WHISPER_SAMPLE_RATE,
+    StableWhisperAligner,
+    load_audio_16k_float32,
+    normalize_word_timings,
+)
 from pipeline.colab_audio_job import main as job_main
 from pipeline.cue_mapper import build_timeline, map_cue_to_point, match_cue_in_words
 from pipeline.models import (
@@ -356,6 +361,48 @@ class EndToEndMockJobTests(unittest.TestCase):
                 self.assertIn("scenes/scene_02.wav", names)
         finally:
             shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+class ColabAlignmentFixTests(unittest.TestCase):
+    def test_colab_requirements_pin_av_under_19(self) -> None:
+        req_path = Path(__file__).resolve().parents[1] / "requirements-colab.txt"
+        content = req_path.read_text(encoding="utf-8")
+        self.assertIn("av>=11.0.0,<19.0.0", content)
+        self.assertNotIn("mlx-whisper", content)
+
+    def test_align_scene_invokes_align_and_falls_back_to_transcribe(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            wav_path = Path(tmp) / "scene_01.wav"
+            samples = [1000] * 48000  # 1.0s at 48kHz
+            write_pcm16_mono_wav(wav_path, samples, sample_rate=SAMPLE_RATE)
+
+            audio_loaded = load_audio_16k_float32(wav_path)
+            if isinstance(audio_loaded, str):
+                self.assertEqual(audio_loaded, str(wav_path))
+            else:
+                self.assertEqual(audio_loaded.shape[0], WHISPER_SAMPLE_RATE)
+                self.assertEqual(str(audio_loaded.dtype), "float32")
+
+            fake_word = mock.MagicMock(word="测试", start=0.1, end=0.5, probability=0.95)
+            fake_seg = mock.MagicMock(words=[fake_word])
+            fake_res = mock.MagicMock(segments=[fake_seg])
+
+            fake_model = mock.MagicMock()
+            fake_model.align.return_value = fake_res
+            aligner = StableWhisperAligner(mock=False)
+            aligner._model = fake_model
+
+            words = aligner.align_scene(wav_path, "测试", language="zh")
+            self.assertEqual([w.word for w in words], ["测", "试"])
+            self.assertEqual(fake_model.align.call_count, 1)
+            self.assertEqual(fake_model.transcribe.call_count, 0)
+
+            # Now simulate align() returning empty words -> transcribe() fallback
+            fake_model.align.return_value = mock.MagicMock(segments=[])
+            fake_model.transcribe.return_value = fake_res
+            words_fb = aligner.align_scene(wav_path, "测试", language="zh")
+            self.assertEqual([w.word for w in words_fb], ["测", "试"])
+            self.assertEqual(fake_model.transcribe.call_count, 1)
 
 
 if __name__ == "__main__":
