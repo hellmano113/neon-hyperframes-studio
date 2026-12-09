@@ -691,73 +691,16 @@
       controller.seek(0);
     }
 
-    // Wire interactive preview controls when ?debug=1
+    // Wire deterministic scrubber control when ?debug=1 (HyperFrames owns playback & audio sync)
     if (isDebug && debugHudEl) {
-      let rafId = null;
-      let playing = false;
-      let startPerf = 0;
-      let startOffset = 0;
-
-      const stopPlayback = () => {
-        playing = false;
-        if (rafId !== null) {
-          cancelAnimationFrame(rafId);
-          rafId = null;
-        }
-        if (audioEl && !audioEl.paused) {
-          audioEl.pause();
-        }
-        if (hudPlayBtnEl) hudPlayBtnEl.textContent = "Play";
-      };
-
-      const stepPlayback = () => {
-        if (!playing) return;
-        const elapsed = (performance.now() - startPerf) / 1000;
-        const nextT = startOffset + elapsed;
-        if (nextT >= model.meta.totalDuration) {
-          controller.seek(model.meta.totalDuration);
-          stopPlayback();
-          return;
-        }
-        controller.seek(nextT);
-        rafId = requestAnimationFrame(stepPlayback);
-      };
+      if (hudPlayBtnEl) {
+        hudPlayBtnEl.hidden = true;
+      }
 
       if (hudScrubberEl) {
         hudScrubberEl.addEventListener("input", (evt) => {
-          stopPlayback();
           const t = Number(evt.target.value) || 0;
           controller.seek(t);
-          if (audioEl) {
-            try {
-              audioEl.currentTime = t;
-            } catch (_) {
-              // Ignore if audio metadata not loaded yet
-            }
-          }
-        });
-      }
-
-      if (hudPlayBtnEl) {
-        hudPlayBtnEl.addEventListener("click", () => {
-          if (playing) {
-            stopPlayback();
-            return;
-          }
-          const cur = typeof controller.time === "function" ? controller.time() : 0;
-          startOffset = cur >= model.meta.totalDuration ? 0 : cur;
-          startPerf = performance.now();
-          playing = true;
-          hudPlayBtnEl.textContent = "Pause";
-          if (audioEl) {
-            try {
-              audioEl.currentTime = startOffset;
-              audioEl.play().catch(() => {});
-            } catch (_) {
-              // Autoplay blocked or audio missing
-            }
-          }
-          rafId = requestAnimationFrame(stepPlayback);
         });
       }
     }

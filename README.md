@@ -83,22 +83,35 @@ Open [`notebooks/colab_audio_factory.ipynb`](notebooks/colab_audio_factory.ipynb
 
 ---
 
-## 4. GitHub & Google Drive Sync / GitHub 与网盘协同
+## 4. Full Automation / 全自动一键运行
 
-- **GitHub (Code & Storyboards)**: Commit code (`pipeline/`, `video/`, `docs/`, `scripts/`) and `runs/<job>/storyboard.json`. Binary `.wav`, `.mp4`, `.zip`, and `node_modules/` are ignored via `.gitignore`.
-- **Google Drive / `bundle.zip` (Audio & Rendered Media)**:
-  1. Edit `runs/<job>/storyboard.json` locally and push to GitHub (or copy to `MyDrive/neon-hyperframes-studio/runs/<job>/`).
-  2. Run `notebooks/colab_audio_factory.ipynb` on Colab T4 to produce `runs/<job>/bundle/` (`timeline.json`, `master_voice.wav`, `scenes/*.wav`, `bundle.zip`).
-  3. Extract `bundle/` into local `runs/<job>/bundle/`, then run inside `video/`:
-     ```powershell
-     node scripts/sync-bundle.mjs <job>
-     npx hyperframes preview
-     npx hyperframes render
-     ```
+项目内置了全自动 PowerShell 调度脚本 [`scripts/auto-pipeline.ps1`](scripts/auto-pipeline.ps1)（以及 CMD 入口 [`scripts/auto-run.cmd`](scripts/auto-run.cmd)）与配套 Agent Runbook [`.agents/skills/auto-video-pipeline/SKILL.md`](.agents/skills/auto-video-pipeline/SKILL.md)。
+
+1. **全自动监听模式（推送分镜 → 打开 Colab → 自动等待下载 → 自动防嵌套解压 → 自动同步并渲染 MP4）**：
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\auto-pipeline.ps1 -Mode watch-and-render -JobId demo-01 -OpenColab -OpenOutput
+   ```
+   *(CMD 下可直接运行：`scripts\auto-run.cmd -Mode watch-and-render -JobId demo-01 -OpenColab -OpenOutput`)*
+   打开 Colab 后选 **T4 GPU** 并点 **全部运行 (`Ctrl+F9`)**，Notebook 默认跳过 Google Drive 授权弹窗（`USE_GOOGLE_DRIVE = False`），跑完自动下载 `bundle.zip`；本地 PowerShell 脚本会自动检测下载完成、干净解压到 `runs/demo-01/bundle/`、自动定位 Chrome/Edge 并渲染出 `runs/demo-01/final.mp4`。
+
+2. **指定已下载压缩包直接出片**：
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\auto-pipeline.ps1 -Mode render -JobId demo-01 -BundleZip "$env:USERPROFILE\Downloads\bundle.zip" -StrictLint -OpenOutput
+   ```
 
 ---
 
-## 5. Frozen Data Contracts / 核心数据契约
+## 5. GitHub & Google Drive Sync / GitHub 与网盘协同
+
+- **GitHub (Code & Storyboards)**: Commit code (`pipeline/`, `video/`, `docs/`, `scripts/`) and `runs/<job>/storyboard.json`. Binary `.wav`, `.mp4`, `.zip`, and `node_modules/` are ignored via `.gitignore`.
+- **Google Drive / `bundle.zip` (Audio & Rendered Media)**:
+  1. Edit `runs/<job>/storyboard.json` locally and push to GitHub (or copy to `MyDrive/neon-hyperframes-studio/runs/<job>/` with `USE_GOOGLE_DRIVE = True`).
+  2. Run `notebooks/colab_audio_factory.ipynb` on Colab T4 (`Ctrl+F9`) to produce `runs/<job>/bundle/` (`timeline.json`, `master_voice.wav`, `scenes/*.wav`, `bundle.zip`).
+  3. Run `scripts\auto-pipeline.ps1 -Mode render -JobId <job> -BundleZip <path-to-bundle.zip>` (or extract manually and run `sync-bundle.mjs` + `hyperframes render`).
+
+---
+
+## 6. Frozen Data Contracts / 核心数据契约
 
 - **Input**: [`docs/contracts/storyboard.schema.json`](docs/contracts/storyboard.schema.json) — defines `job_id`, `meta` (`1080x1920`, `30fps`, `cue_lead_ms: -60`), `voice` (`voice_design` / `voice_clone`), and `scenes[]` (`visual` templates `hook | stat_card | feature_list | cta` and substring `cues[]`).
 - **Output**: [`docs/contracts/timeline.schema.json`](docs/contracts/timeline.schema.json) — defines `meta` (`sample_rate: 48000`, `total_duration`, `total_frames`), `scenes[]`, flat `words[]`, and `cue_points[]` (`trigger_time = max(0.0, round(word_start + lead_ms / 1000.0, 3))`).

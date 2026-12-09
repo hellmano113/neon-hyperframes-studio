@@ -11,8 +11,8 @@
   --accent: #00f5ff;
   --accent-rgb: 0, 245, 255;
   --accent-secondary: #ff2e93;
-  --font-display: "Inter", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, monospace;
+  --font-display: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
 *,
