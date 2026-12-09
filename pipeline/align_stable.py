@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import ctypes
 import gc
 import re
+import site
+import sys
 import wave
 from pathlib import Path
 from typing import Any, List, Optional, Tuple, Union
@@ -12,6 +15,58 @@ from pipeline.models import AlignedWord
 from pipeline.tts_voxcpm2 import get_wav_duration
 
 WHISPER_SAMPLE_RATE = 16000
+_CUDA12_LIBS_PRELOADED = False
+
+
+def _preload_cuda12_libs() -> None:
+    """Preload pip-installed CUDA 12 cuBLAS/cuDNN shared libraries on Linux."""
+    global _CUDA12_LIBS_PRELOADED
+    if _CUDA12_LIBS_PRELOADED or not sys.platform.startswith("linux"):
+        return
+
+    search_roots = []
+    try:
+        search_roots.extend(site.getsitepackages())
+    except Exception:
+        pass
+    search_roots.extend(sys.path)
+
+    subpaths = (
+        Path("nvidia") / "cublas" / "lib",
+        Path("nvidia") / "cudnn" / "lib",
+    )
+    lib_names = (
+        "libcublasLt.so.12",
+        "libcublas.so.12",
+        "libcudnn_ops.so.9",
+        "libcudnn_cnn.so.9",
+        "libcudnn.so.9",
+    )
+
+    rtld_global = getattr(ctypes, "RTLD_GLOBAL", 0)
+    for root in search_roots:
+        if not root:
+            continue
+        root_path = Path(root)
+        for sub in subpaths:
+            lib_dir = root_path / sub
+            if not lib_dir.is_dir():
+                continue
+            for lib_name in lib_names:
+                so_path = lib_dir / lib_name
+                if so_path.is_file():
+                    try:
+                        ctypes.CDLL(str(so_path), mode=rtld_global)
+                    except OSError:
+                        pass
+
+    _CUDA12_LIBS_PRELOADED = True
+
+
+def _is_cuda_library_error(exc: BaseException) -> bool:
+    """Return True if exc indicates a missing or incompatible CUDA/cuBLAS/cuDNN library."""
+    msg = str(exc).lower()
+    return any(tok in msg for tok in ("libcublas", "libcudnn", "cublas", "cudnn"))
 
 
 def load_audio_16k_float32(audio_path: Path) -> Union[Any, str]:
@@ -253,6 +308,8 @@ class StableWhisperAligner:
         import stable_whisper  # type: ignore
 
         device, compute_type = resolve_device_and_compute_type(self.device_pref)
+        if device == "cuda":
+            _preload_cuda12_libs()
         self.device = device
         self.compute_type = compute_type
         self._model = stable_whisper.load_faster_whisper(
@@ -261,13 +318,57 @@ class StableWhisperAligner:
             compute_type=compute_type,
         )
 
+    def _reload_on_cpu(self) -> None:
+        """Unload CUDA model and reload on CPU (int8) as a resilient fallback."""
+        self.unload()
+        self.device_pref = "cpu"
+        self.load()
+
+    def _run_align(
+        self,
+        audio_input: Union[Any, str],
+        scene_text: str,
+        language: str,
+    ) -> Any:
+        try:
+            return self._model.align(
+                audio_input,
+                scene_text,
+                language=language,
+                input_sr=WHISPER_SAMPLE_RATE,
+            )
+        except TypeError:
+            return self._model.align(audio_input, scene_text, language=language)
+
+    def _run_transcribe(
+        self,
+        audio_input: Union[Any, str],
+        language: str,
+    ) -> Any:
+        try:
+            return self._model.transcribe(
+                audio_input,
+                language=language,
+                word_timestamps=True,
+                input_sr=WHISPER_SAMPLE_RATE,
+            )
+        except TypeError:
+            try:
+                return self._model.transcribe(
+                    audio_input,
+                    language=language,
+                    word_timestamps=True,
+                )
+            except TypeError:
+                return self._model.transcribe(audio_input, language=language)
+
     def align_scene(
         self,
         audio_path: Path,
         scene_text: str,
         language: str = "zh",
     ) -> List[AlignedWord]:
-        """Align known scene_text against audio_path, with transcribe fallback if empty."""
+        """Align known scene_text against audio_path, with transcribe & CPU fallbacks."""
         duration = get_wav_duration(audio_path)
         if self.mock:
             return _mock_align_text(scene_text, duration)
@@ -277,19 +378,26 @@ class StableWhisperAligner:
         raw_words: List[Tuple[str, float, float, Optional[float]]] = []
 
         try:
-            try:
-                align_res = self._model.align(
-                    audio_input,
-                    scene_text,
-                    language=language,
-                    input_sr=WHISPER_SAMPLE_RATE,
-                )
-            except TypeError:
-                align_res = self._model.align(audio_input, scene_text, language=language)
+            align_res = self._run_align(audio_input, scene_text, language)
             raw_words = _extract_raw_words(align_res)
         except Exception as exc:
-            print(f"[align_stable] align() warning for {audio_path.name}: {exc}")
-            raw_words = []
+            if self.device == "cuda" and _is_cuda_library_error(exc):
+                print(
+                    f"[align_stable] CUDA library error ({exc}); "
+                    "reloading on CPU (int8)..."
+                )
+                self._reload_on_cpu()
+                try:
+                    align_res = self._run_align(audio_input, scene_text, language)
+                    raw_words = _extract_raw_words(align_res)
+                except Exception as cpu_exc:
+                    print(
+                        f"[align_stable] CPU align() warning for {audio_path.name}: {cpu_exc}"
+                    )
+                    raw_words = []
+            else:
+                print(f"[align_stable] align() warning for {audio_path.name}: {exc}")
+                raw_words = []
 
         normalized = normalize_word_timings(raw_words, max_duration=duration)
         if normalized:
@@ -297,21 +405,17 @@ class StableWhisperAligner:
 
         # Fallback to full transcription with word timestamps when align yields no words
         try:
-            trans_res = self._model.transcribe(
-                audio_input,
-                language=language,
-                word_timestamps=True,
-                input_sr=WHISPER_SAMPLE_RATE,
-            )
-        except TypeError:
-            try:
-                trans_res = self._model.transcribe(
-                    audio_input,
-                    language=language,
-                    word_timestamps=True,
+            trans_res = self._run_transcribe(audio_input, language)
+        except Exception as exc:
+            if self.device == "cuda" and _is_cuda_library_error(exc):
+                print(
+                    f"[align_stable] CUDA library error during transcribe ({exc}); "
+                    "reloading on CPU (int8)..."
                 )
-            except TypeError:
-                trans_res = self._model.transcribe(audio_input, language=language)
+                self._reload_on_cpu()
+                trans_res = self._run_transcribe(audio_input, language)
+            else:
+                raise
 
         raw_words = _extract_raw_words(trans_res)
         return normalize_word_timings(raw_words, max_duration=duration)

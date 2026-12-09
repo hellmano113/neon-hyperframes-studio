@@ -404,6 +404,40 @@ class ColabAlignmentFixTests(unittest.TestCase):
             self.assertEqual([w.word for w in words_fb], ["测", "试"])
             self.assertEqual(fake_model.transcribe.call_count, 1)
 
+    def test_align_scene_falls_back_to_cpu_on_libcublas_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            wav_path = Path(tmp) / "scene_01.wav"
+            samples = [1000] * 48000
+            write_pcm16_mono_wav(wav_path, samples, sample_rate=SAMPLE_RATE)
+
+            cuda_model = mock.MagicMock()
+            cuda_model.align.side_effect = RuntimeError(
+                "Library libcublas.so.12 is not found or cannot be loaded"
+            )
+
+            cpu_word = mock.MagicMock(word="新闻", start=0.1, end=0.5, probability=0.96)
+            cpu_res = mock.MagicMock(segments=[mock.MagicMock(words=[cpu_word])])
+            cpu_model = mock.MagicMock()
+            cpu_model.align.return_value = cpu_res
+
+            aligner = StableWhisperAligner(mock=False)
+            aligner.device = "cuda"
+            aligner.compute_type = "float16"
+            aligner._model = cuda_model
+
+            def fake_load() -> None:
+                aligner.device = "cpu"
+                aligner.compute_type = "int8"
+                aligner._model = cpu_model
+
+            with mock.patch.object(aligner, "load", side_effect=fake_load):
+                words = aligner.align_scene(wav_path, "新闻", language="zh")
+
+            self.assertEqual([w.word for w in words], ["新", "闻"])
+            self.assertEqual(aligner.device, "cpu")
+            self.assertEqual(aligner.compute_type, "int8")
+            self.assertEqual(cpu_model.align.call_count, 1)
+
 
 if __name__ == "__main__":
     unittest.main()
